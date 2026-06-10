@@ -1,93 +1,98 @@
 (function () {
   'use strict';
 
-  var loader = document.getElementById('loader');
-  var mainContent = document.getElementById('main-content');
-  var countdownDigit = document.getElementById('countdown-digit');
-  var copyEmail = document.getElementById('copy-email');
-  var copyToast = document.getElementById('copy-toast');
-  var backToTop = document.getElementById('back-to-top');
-  var heroScroll = document.querySelector('.hero-scroll');
-  var skillBarsAnimated = false;
+  var scenes = document.querySelectorAll('.scene:not(.hero-scene)');
+  var hero = document.getElementById('hero');
+  if (hero) hero.classList.add('active');
 
-  var countdownNumbers = ['5', '4', '3', '2', '1'];
-  var currentIndex = 0;
-
-  function runCountdown() {
-    if (currentIndex < countdownNumbers.length) {
-      countdownDigit.textContent = countdownNumbers[currentIndex];
-      countdownDigit.classList.remove('shatter');
-      void countdownDigit.offsetWidth;
-      currentIndex++;
-
-      if (currentIndex === countdownNumbers.length) {
-        countdownDigit.classList.add('shatter');
-        setTimeout(finishLoader, 500);
-      } else {
-        setTimeout(runCountdown, 800);
-      }
+  function updateSceneState(scene, ratio) {
+    if (ratio > 0.35) {
+      scene.classList.add('active');
+      scene.classList.remove('leaving');
+    } else if (ratio < 0.12) {
+      scene.classList.remove('active', 'leaving');
+    } else {
+      scene.classList.add('leaving');
+      scene.classList.remove('active');
     }
   }
 
-  function finishLoader() {
-    loader.classList.add('hidden');
-    mainContent.classList.add('visible');
-    document.body.style.overflow = '';
-
-    setTimeout(function () {
-      if (loader.parentNode) {
-        loader.parentNode.removeChild(loader);
-      }
-    }, 800);
-  }
-
-  document.body.style.overflow = 'hidden';
-  setTimeout(runCountdown, 400);
-
-  var revealObserver = new IntersectionObserver(
+  var sceneObserver = new IntersectionObserver(
     function (entries) {
       entries.forEach(function (entry) {
-        if (entry.isIntersecting) {
-          entry.target.classList.add('visible');
-        }
+        updateSceneState(entry.target, entry.intersectionRatio);
       });
     },
-    { threshold: 0.15, rootMargin: '0px 0px -40px 0px' }
+    { threshold: [0, 0.1, 0.2, 0.35, 0.5, 0.65, 0.8] }
   );
 
-  document.querySelectorAll('.reveal').forEach(function (el) {
-    revealObserver.observe(el);
+  scenes.forEach(function (scene) {
+    sceneObserver.observe(scene);
   });
 
-  var skillsObserver = new IntersectionObserver(
-    function (entries) {
-      if (entries[0].isIntersecting && !skillBarsAnimated) {
-        skillBarsAnimated = true;
-        document.querySelectorAll('.skill-fill').forEach(function (bar) {
-          var width = bar.getAttribute('data-width');
-          setTimeout(function () {
-            bar.style.width = width + '%';
-          }, 100);
-        });
-      }
-    },
-    { threshold: 0.2 }
-  );
+  var statsAnimated = false;
+  var statsObserver = new IntersectionObserver(function (entries) {
+    if (entries[0].isIntersecting && !statsAnimated) {
+      statsAnimated = true;
+      animateStats();
+    }
+  }, { threshold: 0.4 });
 
-  var skillsSection = document.getElementById('skills');
-  if (skillsSection) {
-    skillsObserver.observe(skillsSection);
+  var aboutSection = document.getElementById('about');
+  if (aboutSection) statsObserver.observe(aboutSection);
+
+  function animateStats() {
+    var statNumbers = document.querySelectorAll('.stat-number');
+    statNumbers.forEach(function (el) {
+      var target = parseInt(el.getAttribute('data-target'), 10);
+      if (isNaN(target)) return;
+      var start = 0;
+      var duration = 2400;
+      var startTime = null;
+
+      function step(timestamp) {
+        if (!startTime) startTime = timestamp;
+        var elapsed = timestamp - startTime;
+        var progress = Math.min(elapsed / duration, 1);
+        var eased = 1 - Math.pow(1 - progress, 4);
+        var current = Math.floor(start + (target - start) * eased);
+        el.textContent = current.toLocaleString();
+        if (progress < 1) requestAnimationFrame(step);
+        else el.textContent = target.toLocaleString();
+      }
+
+      requestAnimationFrame(step);
+    });
   }
+
+  var pipelineNodes = document.querySelectorAll('.pipeline-node');
+  var stepMap = {
+    '1': 'step-script',
+    '2': 'step-assets',
+    '3': 'step-storyboard',
+    '4': 'step-video',
+    '5': 'step-final'
+  };
+
+  pipelineNodes.forEach(function (node) {
+    node.addEventListener('click', function () {
+      var step = node.getAttribute('data-step');
+      var targetId = stepMap[step];
+      if (targetId) {
+        var target = document.getElementById(targetId);
+        if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+
+  var copyEmail = document.getElementById('copy-email');
+  var copyToast = document.getElementById('copy-toast');
 
   if (copyEmail) {
     copyEmail.addEventListener('click', function () {
       var email = copyEmail.getAttribute('data-email');
       if (navigator.clipboard && navigator.clipboard.writeText) {
-        navigator.clipboard.writeText(email).then(function () {
-          showCopyToast();
-        }).catch(function () {
-          fallbackCopy(email);
-        });
+        navigator.clipboard.writeText(email).then(showCopyToast).catch(function () { fallbackCopy(email); });
       } else {
         fallbackCopy(email);
       }
@@ -101,10 +106,7 @@
     textarea.style.opacity = '0';
     document.body.appendChild(textarea);
     textarea.select();
-    try {
-      document.execCommand('copy');
-      showCopyToast();
-    } catch (e) {}
+    try { document.execCommand('copy'); showCopyToast(); } catch (e) {}
     document.body.removeChild(textarea);
   }
 
@@ -116,18 +118,10 @@
     }, 2000);
   }
 
+  var backToTop = document.getElementById('back-to-top');
   if (backToTop) {
     backToTop.addEventListener('click', function () {
       window.scrollTo({ top: 0, behavior: 'smooth' });
-    });
-  }
-
-  if (heroScroll) {
-    heroScroll.addEventListener('click', function () {
-      var worksSection = document.getElementById('works');
-      if (worksSection) {
-        worksSection.scrollIntoView({ behavior: 'smooth' });
-      }
     });
   }
 })();
